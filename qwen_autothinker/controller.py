@@ -109,7 +109,6 @@ class Controller:
                 piece = chunk.get("response", "")
                 full_resp += piece
                 print(piece, end='', flush=True)
-                self.logger.info(piece)
                 if chunk.get("done"):
                     break
             print()  # newline after stream
