@@ -1,0 +1,9 @@
+faiss-cpu
+sentence-transformers
+# duckduckgo-search>=4.0 # Replaced by Tavily
+tavily-python # Added for Tavily search
+rich
+tqdm
+requests
+pytest
+ollama

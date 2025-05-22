@@ -1,0 +1,71 @@
+import sqlite3
+import faiss
+import numpy as np
+from sentence_transformers import SentenceTransformer
+import os
+from datetime import datetime
+from .config import MEMORY_DIR, FAISS_INDEX_PATH, SQLITE_DB_PATH, EMBEDDING_MODEL, DEFAULT_RECALL_K
+
+class Memory:
+    def __init__(self):
+        if not os.path.exists(MEMORY_DIR):
+            os.makedirs(MEMORY_DIR)
+
+        self.conn = sqlite3.connect(SQLITE_DB_PATH)
+        self.cursor = self.conn.cursor()
+        self._create_table()
+
+        self.embedding_model = SentenceTransformer(EMBEDDING_MODEL)
+        embedding_dim = self.embedding_model.get_sentence_embedding_dimension()
+
+        if os.path.exists(FAISS_INDEX_PATH):
+            self.index = faiss.read_index(FAISS_INDEX_PATH)
+        else:
+            self.index = faiss.IndexIDMap(faiss.IndexFlatL2(embedding_dim))
+
+    def _create_table(self):
+        self.cursor.execute("""
+            CREATE TABLE IF NOT EXISTS notes(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts DATETIME DEFAULT CURRENT_TIMESTAMP,
+                text TEXT,
+                embed BLOB
+            );
+        """)
+        self.conn.commit()
+
+    def save_note(self, text: str) -> int:
+        embedding = self.embedding_model.encode([text])[0]
+        embed_blob = embedding.astype(np.float32).tobytes()
+
+        self.cursor.execute("INSERT INTO notes (text, embed) VALUES (?, ?)", (text, embed_blob))
+        self.conn.commit()
+        note_id = self.cursor.lastrowid
+
+        self.index.add_with_ids(np.array([embedding], dtype=np.float32), np.array([note_id]))
+        faiss.write_index(self.index, FAISS_INDEX_PATH)
+        return note_id
+
+    def recall(self, query: str, k: int = DEFAULT_RECALL_K) -> list[str]:
+        if self.index.ntotal == 0:
+            return ["No notes available to recall."]
+
+        query_embedding = self.embedding_model.encode([query])[0].astype(np.float32).reshape(1, -1)
+        distances, ids = self.index.search(query_embedding, k=min(k, self.index.ntotal))
+
+        recalled_notes = []
+        for note_id in ids[0]:
+            if note_id != -1: # FAISS can return -1 if fewer than k results found
+                self.cursor.execute("SELECT text FROM notes WHERE id = ?", (int(note_id),))
+                result = self.cursor.fetchone()
+                if result:
+                    recalled_notes.append(result[0])
+        return recalled_notes if recalled_notes else ["No relevant notes found."]
+
+    def get_all_notes_for_summary(self, limit=200): # Arbitrary limit for summarization
+        """Fetches recent notes, could be used as input for context summarization."""
+        self.cursor.execute("SELECT text FROM notes ORDER BY ts DESC LIMIT ?", (limit,))
+        return [row[0] for row in self.cursor.fetchall()]
+
+    def close(self):
+        self.conn.close()

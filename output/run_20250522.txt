@@ -1,0 +1,155 @@
+Controller initialised (T=0.7)
+— Iteration 1 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000002369B7974D0>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 1s
+— Iteration 2 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000002369C82A850>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 2s
+— Iteration 3 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000002369C82AD50>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 4s
+Run loop finished (time budget exhausted).
+Controller initialised (T=0.7)
+— Iteration 1 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000001F79982B4D0>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 1s
+— Iteration 2 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000001F79A8BA850>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 2s
+— Iteration 3 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000001F79A8BAD50>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 4s
+— Iteration 4 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000001F79A84EEA0>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 8s
+— Iteration 5 —
+Assembled prompt (tail 400 chars): …s (call exactly):
+
+SEARCH("<query>")
+NOTE("<text to store permanently>")
+RECALL("<search phrase>")
+
+Rules:
+
+* Think step-by-step in plain text.
+* Decide your own goals.
+* Log all thoughts.
+* Every 50 cycles summarise progress (reflection) and adjust plan.
+* Avoid illegal, hateful, or disallowed content.
+
+Assistant thought/action:
+I am an autonomous AI. I will decide my own goals and begin working.
+Ollama error: HTTPConnectionPool(host='localhost', port=1111): Max retries exceeded with url: /api/generate (Caused by NewConnectionError('<urllib3.connection.HTTPConnection object at 0x000001F79A84F230>: Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it'))
+Skipping iteration, back-off 16s
