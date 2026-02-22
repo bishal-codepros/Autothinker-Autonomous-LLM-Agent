@@ -52,11 +52,9 @@ class Controller:
         self.total_tokens = 0
 
         # Per-run response log
-        today = datetime.now().strftime("%Y%m%d")
-        run_ts = datetime.now().strftime("%H%M%S")
-        self._resp_dir = os.path.join(RESPONSE_LOG_DIR, today)
-        os.makedirs(self._resp_dir, exist_ok=True)
-        self._resp_file = os.path.join(self._resp_dir, f"llm_run_{run_ts}.md")
+        run_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        os.makedirs(RESPONSE_LOG_DIR, exist_ok=True)
+        self._resp_file = os.path.join(RESPONSE_LOG_DIR, f"llm_run_{run_ts}.md")
 
         self.logger.info(f"Controller ready — model={self.model} T={self.temperature} seed='{self.seed}'")
 
