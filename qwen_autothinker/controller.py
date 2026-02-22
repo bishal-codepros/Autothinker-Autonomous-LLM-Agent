@@ -1,221 +1,273 @@
-import time, re, json, hashlib, requests, tiktoken
-from typing import Tuple, List
+from __future__ import annotations
 
-from . import tools, memory
+import hashlib
+import json
+import os
+import time
+from datetime import datetime
+from typing import Optional
+
+import requests
+from rich.console import Console
+from rich.live import Live
+from rich.panel import Panel
+from rich.table import Table
+
+from . import memory, tools
 from .config import (
-    SYSTEM_PROMPT, OLLAMA_API_URL, MODEL_NAME,
-    REFLECTION_PERIOD, LOOP_HASH_PATIENCE,
-    MAX_DIALOGUE_TOKENS, REQUEST_TIMEOUT
+    LOOP_HASH_PATIENCE,
+    MAX_CONTEXT_CHARS,
+    MODEL_NAME,
+    OLLAMA_API_URL,
+    REFLECTION_PERIOD,
+    REQUEST_TIMEOUT,
+    RESPONSE_LOG_DIR,
+    RESPONSE_SCHEMA,
+    SYSTEM_PROMPT,
 )
 from .logger_setup import setup_logger
 
+console = Console()
 
-TOOL_REGEX = re.compile(r'(SEARCH|NOTE|RECALL)\("([^"]+)"\)')
+VALID_ACTIONS = {"SEARCH", "NOTE", "RECALL", "THINK"}
+
 
 class Controller:
-    def __init__(self, temperature: float):
+    def __init__(self, temperature: float, model: str = MODEL_NAME, seed: str = ""):
         self.temperature = temperature
+        self.model = model
+        self.seed = seed
+
         self.logger, self.file_handler = setup_logger()
         self.memory = memory.Memory()
-        self.dialogue = [
+
+        self.dialogue: list[dict] = [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "assistant",
-             "content": "I am an autonomous AI. I will decide my own goals and begin working."}
         ]
-        self.last_assistant_hash = ""
-        self.loop_hash_count = 0
+
+        self._last_hash = ""
+        self._hash_count = 0
         self.iteration = 0
-        self.logger.info(f"Controller initialised (T={self.temperature})")
+        self.notes_saved = 0
+        self.total_tokens = 0
 
-    # ---------- helper utilities ------------------------------------------------
+        # Per-run response log
+        today = datetime.now().strftime("%Y%m%d")
+        run_ts = datetime.now().strftime("%H%M%S")
+        self._resp_dir = os.path.join(RESPONSE_LOG_DIR, today)
+        os.makedirs(self._resp_dir, exist_ok=True)
+        self._resp_file = os.path.join(self._resp_dir, f"llm_run_{run_ts}.md")
 
-    def _token_len(self, text: str) -> int:
-        # Using "cl100k_base" as a fallback tokenizer for qwen2.5:3b with tiktoken
-        # as encoding_for_model does not directly support it.
-        encoding = tiktoken.get_encoding("cl100k_base")
-        return len(encoding.encode(text))
+        self.logger.info(f"Controller ready — model={self.model} T={self.temperature} seed='{self.seed}'")
 
-    def _trim_context(self):
-        # Ensure dialogue is a list of dicts as expected by json.dumps for accurate char count proxy
-        # This method needs to be called by _assemble_prompt before dialogue is fully formatted into prompt_str
-        # The original call was: while self._token_len(json.dumps(self.dialogue)) > MAX_DIALOGUE_TOKENS:
-        # This implies the whole dialogue (structured) is tokenized.
-        # Let's ensure self.dialogue is what we expect here for json.dumps
+    # ── helpers ──────────────────────────────────────────────────────────────
 
-        # Reconstruct a temporary prompt string for token counting, similar to _assemble_prompt logic
-        # to get a more representative token count of what would be sent.
-        temp_prompt_for_counting = SYSTEM_PROMPT + "\n"
-        for msg in self.dialogue:
-            if msg["role"] == "assistant":
-                temp_prompt_for_counting += f"Assistant thought/action:\n{msg['content']}\n"
-            elif msg["role"] == "user":
-                temp_prompt_for_counting += f"Observation:\n{msg['content']}\n"
-            elif msg["role"] == "system":
-                 temp_prompt_for_counting += f"System instruction:\n{msg['content']}\n"
+    def _context_size(self) -> int:
+        return sum(len(m["content"]) for m in self.dialogue)
 
-        while self._token_len(temp_prompt_for_counting) > MAX_DIALOGUE_TOKENS and len(self.dialogue) > 0:
-            if len(self.dialogue) == 0: # Should not happen if loop condition includes len(self.dialogue) > 0
-                break
-            removed_msg = self.dialogue.pop(0) # Remove the oldest message
-            self.logger.info(f"Context trimmed: Removed oldest message ({removed_msg['role']}): {removed_msg['content'][:50]}...")
-
-            # Recalculate temp_prompt_for_counting after removal for next check
-            temp_prompt_for_counting = SYSTEM_PROMPT + "\n"
-            for msg in self.dialogue:
-                if msg["role"] == "assistant":
-                    temp_prompt_for_counting += f"Assistant thought/action:\n{msg['content']}\n"
-                elif msg["role"] == "user":
-                    temp_prompt_for_counting += f"Observation:\n{msg['content']}\n"
-                elif msg["role"] == "system":
-                     temp_prompt_for_counting += f"System instruction:\n{msg['content']}\n"
-
-            if not self.dialogue: # Break if dialogue becomes empty
-                break
-        self.file_handler.flush() # Ensure log is written
+    def _trim_context(self) -> None:
+        """Drop oldest non-system messages until context fits MAX_CONTEXT_CHARS."""
+        while self._context_size() > MAX_CONTEXT_CHARS and len(self.dialogue) > 1:
+            for i, msg in enumerate(self.dialogue):
+                if msg["role"] != "system":
+                    removed = self.dialogue.pop(i)
+                    self.logger.info(
+                        f"Context trimmed: removed {removed['role']} msg "
+                        f"({len(removed['content'])} chars)"
+                    )
+                    break
+            else:
+                break  # Only system messages remain — stop
 
     def _assemble_prompt(self) -> str:
         self._trim_context()
-        prompt_parts = []
-        for m in self.dialogue:
-            if m["role"] == "assistant":
-                prompt_parts.append(f"Assistant thought/action:\n{m['content']}")
-            elif m["role"] == "user":
-                prompt_parts.append(f"Observation:\n{m['content']}")
-            else:  # system
-                prompt_parts.append(f"System instruction:\n{m['content']}")
-        prompt = "\n".join(prompt_parts)
-        self.logger.info(f"Assembled prompt (tail 400 chars): …{prompt[-400:]}")
-        return prompt
 
-    # ---------- Ollama ----------------------------------------------------------
+        # Append current seed/observation as user turn
+        trigger = self.seed if self.iteration == 1 else "Continue."
+        self.dialogue.append({"role": "user", "content": trigger})
 
-    def _call_ollama(self, prompt_str: str) -> str:
-        url = OLLAMA_API_URL or "http://localhost:11434/api/generate"
-        full_resp, t0 = "", time.time()
+        parts = []
+        for msg in self.dialogue:
+            role = msg["role"]
+            content = msg["content"]
+            if role == "system":
+                parts.append(f"[System]\n{content}")
+            elif role == "assistant":
+                parts.append(f"[Assistant]\n{content}")
+            else:
+                parts.append(f"[Observation]\n{content}")
+        return "\n\n".join(parts)
+
+    def _parse_response(self, raw: str) -> dict:
+        """Parse Ollama JSON response; fall back to THINK on any error."""
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError("Response is not a JSON object")
+            action = data.get("action", "THINK")
+            if action not in VALID_ACTIONS:
+                raise ValueError(f"Invalid action: {action!r}")
+            return {
+                "thought": str(data.get("thought", raw)),
+                "action": action,
+                "argument": str(data.get("argument", "")),
+            }
+        except (json.JSONDecodeError, ValueError) as e:
+            self.logger.warning(f"JSON parse fallback: {e}")
+            return {"thought": raw, "action": "THINK", "argument": ""}
+
+    def _update_loop_hash(self, text: str) -> bool:
+        """Return True if loop detected (same content repeated too many times)."""
+        h = hashlib.sha256(" ".join(text.lower().split()).encode()).hexdigest()
+        if h == self._last_hash:
+            self._hash_count += 1
+        else:
+            self._last_hash = h
+            self._hash_count = 1
+
+        if self._hash_count >= LOOP_HASH_PATIENCE:
+            self.logger.warning("Loop detected — forcing reflection.")
+            self._hash_count = 0
+            return True
+        return False
+
+    def _status_panel(self) -> Panel:
+        t = Table.grid(padding=(0, 2))
+        t.add_row("Iteration", str(self.iteration))
+        t.add_row("Model", self.model)
+        t.add_row("Notes saved", str(self.notes_saved))
+        t.add_row("Tokens used", str(self.total_tokens))
+        return Panel(t, title="[bold cyan]Qwen Autothinker[/]", border_style="cyan")
+
+    # ── Ollama ────────────────────────────────────────────────────────────────
+
+    def _call_ollama(self, prompt: str) -> tuple[Optional[dict], int]:
+        """Stream from Ollama, return (parsed_response, token_count)."""
+        parts: list[str] = []
+        token_count = 0
+        t0 = time.time()
+
         try:
             resp = requests.post(
-                url,
-                json={"model": MODEL_NAME,
-                      "prompt": prompt_str,
-                      "stream": True,
-                      "options": {"temperature": self.temperature}},
-                stream=True, timeout=REQUEST_TIMEOUT
+                OLLAMA_API_URL,
+                json={
+                    "model": self.model,
+                    "prompt": prompt,
+                    "stream": True,
+                    "format": RESPONSE_SCHEMA,
+                    "options": {"temperature": self.temperature},
+                },
+                stream=True,
+                timeout=REQUEST_TIMEOUT,
             )
             resp.raise_for_status()
+
+            console.print(f"\n[dim]── Iteration {self.iteration} ──[/]")
             for line in resp.iter_lines():
                 if not line:
                     continue
                 chunk = json.loads(line.decode())
                 piece = chunk.get("response", "")
-                full_resp += piece
-                print(piece, end='', flush=True)
+                parts.append(piece)
+                print(piece, end="", flush=True)
                 if chunk.get("done"):
+                    token_count = chunk.get("eval_count", 0)
                     break
-            print()  # newline after stream
-            self.logger.info("Ollama stream finished.")
-            # throttle if Ollama replied instantly
-            if time.time() - t0 < 1:
-                time.sleep(0.3)
-            return full_resp
+            print()
+
         except Exception as e:
             self.logger.error(f"Ollama error: {e}")
-            return f"Error: {e}"
+            return None, 0
 
-    # ---------- tool parsing & execution ----------------------------------------
+        # throttle if Ollama replied instantly (e.g. cached)
+        if time.time() - t0 < 1:
+            time.sleep(0.3)
 
-    def _parse_and_execute_tools(self, text: str) -> Tuple[bool, str, str]:
-        """
-        Returns (tool_executed, thoughts, observations)
-        """
-        matches: List[re.Match] = list(TOOL_REGEX.finditer(text))
-        if not matches:
-            return False, text.strip(), ""
+        raw = "".join(parts)
+        parsed = self._parse_response(raw)
 
-        first_tool_start = matches[0].start()
-        thoughts = text[:first_tool_start].strip()
-        if thoughts:
-            self.logger.info(f"Assistant thoughts: {thoughts[:80]}…")
+        # Persist raw LLM output
+        if raw.strip():
+            try:
+                with open(self._resp_file, "a", encoding="utf-8") as f:
+                    f.write(f"## Iteration {self.iteration} — {time.strftime('%H:%M:%S')}\n\n")
+                    f.write(raw)
+                    f.write("\n\n---\n\n")
+            except Exception as e:
+                self.logger.error(f"Failed to write response log: {e}")
 
-        observations = []
-        for m in matches:
-            tool, arg = m.group(1), m.group(2)
-            self.logger.info(f"Executing {tool}('{arg[:80]}…')")
-            if tool == "SEARCH":
-                obs = tools.web_search(arg)
-            elif tool == "NOTE":
-                tools.save_note(self.memory, arg)
-                obs = f"Note saved ({len(arg)} chars)."
-            else:  # RECALL
-                recalled = tools.recall(self.memory, arg)
-                obs = "\n".join(recalled) if recalled else "(no match)"
-            observations.append(f"{tool} → {obs}")
-        return True, thoughts, "\n".join(observations)
+        return parsed, token_count
 
-    # ---------- looping safeguards ---------------------------------------------
+    # ── tool dispatch ─────────────────────────────────────────────────────────
 
-    def _handle_loop_hash(self, thoughts: str) -> bool:
-        norm = " ".join(thoughts.lower().split())  # collapse whitespace
-        h = hashlib.sha256(norm.encode()).hexdigest()
-        if h == self.last_assistant_hash:
-            self.loop_hash_count += 1
-        else:
-            self.loop_hash_count = 0
-            self.last_assistant_hash = h
+    def _execute(self, action: str, argument: str) -> str:
+        if action == "SEARCH":
+            return tools.web_search(argument)
+        if action == "NOTE":
+            tools.save_note(self.memory, argument)
+            self.notes_saved += 1
+            return f"Note saved ({len(argument)} chars)."
+        if action == "RECALL":
+            recalled = tools.recall(self.memory, argument)
+            return "\n".join(recalled) if recalled else "(no match)"
+        return ""  # THINK — no observation
 
-        if self.loop_hash_count >= LOOP_HASH_PATIENCE:
-            self.logger.warning("Possible infinite loop detected; forcing reflection.")
-            self.dialogue.append({
-                "role": "system",
-                "content": "## REFLECT: you just repeated yourself. Summarise progress and adjust your plan."
-            })
-            self.loop_hash_count = 0
-            return True
-        return False
+    # ── public API ────────────────────────────────────────────────────────────
 
-    # ---------- public API ------------------------------------------------------
-
-    def run_loop(self, duration_seconds: float):
+    def run_loop(self, duration_seconds: float) -> None:
         start = time.time()
-        while time.time() - start < duration_seconds:
-            self.iteration += 1
-            self.logger.info(f"— Iteration {self.iteration} —")
 
-            # schedule reflection
-            if self.iteration % REFLECTION_PERIOD == 0:
-                self.dialogue.append({
-                    "role": "system",
-                    "content": "## REFLECT on your progress so far. Summarise achievements, NOTE the summary, and adjust plan."
-                })
+        with Live(self._status_panel(), refresh_per_second=2, console=console) as live:
+            while time.time() - start < duration_seconds:
+                self.iteration += 1
 
-            prompt = self._assemble_prompt()
-            assistant_raw = self._call_ollama(prompt)
+                # Periodic reflection
+                if self.iteration > 1 and self.iteration % REFLECTION_PERIOD == 0:
+                    self.dialogue.append({
+                        "role": "system",
+                        "content": "REFLECT: Summarise your progress. NOTE the summary. Adjust your plan.",
+                    })
 
-            # network or decoding error → skip, exponential back-off
-            if assistant_raw.startswith("Error:"):
-                wait = min(60, 2 ** self.loop_hash_count)
-                self.logger.warning(f"Skipping iteration, back-off {wait}s")
-                time.sleep(wait)
-                self.loop_hash_count += 1
-                continue
+                prompt = self._assemble_prompt()
+                parsed, tokens = self._call_ollama(prompt)
+                self.total_tokens += tokens
+                live.update(self._status_panel())
 
-            executed, thoughts, obs = self._parse_and_execute_tools(assistant_raw)
+                if parsed is None:
+                    wait = min(60, 2 ** min(self._hash_count, 6))
+                    self.logger.warning(f"Ollama error — backing off {wait}s")
+                    time.sleep(wait)
+                    self._hash_count += 1
+                    continue
 
-            # loop-detection & reflection
-            if self._handle_loop_hash(thoughts):
-                continue
+                thought = parsed["thought"]
+                action = parsed["action"]
+                argument = parsed["argument"]
 
-            # keep *clean* assistant thoughts only
-            self.dialogue.append({"role": "assistant", "content": thoughts})
+                self.logger.info(f"[{action}] {argument[:80]}")
+                self.dialogue.append({"role": "assistant", "content": thought})
 
-            if executed:
-                self.dialogue.append({"role": "user", "content": obs})
-                self.logger.info(f"Observation added ({len(obs)} chars)")
+                # Loop detection
+                if self._update_loop_hash(thought):
+                    self.dialogue.append({
+                        "role": "system",
+                        "content": "You are repeating yourself. Change direction.",
+                    })
+                    continue
 
-            self.file_handler.flush()
+                # Execute tool and feed observation back
+                if action != "THINK":
+                    obs = self._execute(action, argument)
+                    self.dialogue.append({"role": "user", "content": f"{action} → {obs}"})
+                    self.logger.info(f"Observation: {obs[:120]}")
 
-        self.logger.info("Run loop finished (time budget exhausted).")
+                self.file_handler.flush()
+
+        self.logger.info(
+            f"Run complete — {self.iteration} iterations, "
+            f"{self.notes_saved} notes, {self.total_tokens} tokens."
+        )
+
+    def close(self) -> None:
+        self.memory.close()
         self.file_handler.flush()
-
-
-if __name__ == "__main__":
-    print("Controller patched; run via `python -m qwen_autothinker …`")
