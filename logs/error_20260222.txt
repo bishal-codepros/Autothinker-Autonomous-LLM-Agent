@@ -1,0 +1,7 @@
+2026-02-22 23:28:48,687 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:29:01,216 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:29:05,993 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:29:12,804 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:29:23,819 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:29:42,807 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+2026-02-22 23:30:17,789 ERROR controller: Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>

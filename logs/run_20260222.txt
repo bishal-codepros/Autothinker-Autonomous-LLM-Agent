@@ -1,0 +1,39 @@
+Controller ready — model=qwen2.5:7b T=0.7 seed='quantum computing'
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 1s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 2s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 4s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 8s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 16s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 32s
+Ollama error: 'charmap' codec can't encode characters in position 0-1: character maps to <undefined>
+Ollama error — backing off 60s
+Controller ready — model=qwen2.5:7b T=0.7 seed='quantum computing'
+[SEARCH] what is quantum computing and how does it work
+Observation: Source 1: What is Quantum Computing & Why is it Important - Accenture
+URL: https://www.accenture.com/us-en/insights/quan
+[RECALL] 
+Observation: No notes available to recall.
+[THINK] 
+[THINK] 
+[NOTE] Quantum computing harnesses principles of entanglement and superposition using q
+Observation: Note saved (548 chars).
+[NOTE] Quantum computing is an advanced computational technology that leverages the pri
+Observation: Note saved (711 chars).
+[RECALL] 
+Observation: Quantum computing is an advanced computational technology that leverages the principles of quantum mechanics, such as su
+[NOTE] Quantum computing is an advanced technology that uses principles of quantum mech
+Observation: Note saved (540 chars).
+[THINK] 
+[RECALL] 
+Observation: Quantum computing is an advanced computational technology that leverages the principles of quantum mechanics, such as su
+[THINK] 
+[THINK] 
+[THINK] 
+[THINK] 
+Run complete — 14 iterations, 3 notes, 978 tokens.
