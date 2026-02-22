@@ -12,12 +12,6 @@ def setup_logger() -> tuple[logging.Logger, logging.FileHandler]:
     logger.setLevel(logging.INFO)
     logger.handlers.clear()
 
-    # Console — INFO and above, minimal format
-    console = logging.StreamHandler()
-    console.setLevel(logging.INFO)
-    console.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
-    logger.addHandler(console)
-
     # Info file — everything
     info_path = os.path.join(LOG_DIR, datetime.now().strftime(LOG_FILE_FORMAT))
     info_fh = logging.FileHandler(info_path, encoding="utf-8")

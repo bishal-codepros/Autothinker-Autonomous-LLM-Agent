@@ -67,29 +67,43 @@ export TAVILY_API_KEY="your_key_here"
 ## Running
 
 ```bash
-python -m qwen_autothinker --seed "topic to explore" --hours 1
+python -m src.cli --seed "topic to explore" --hours 1
 ```
 
 **All options:**
 
-```
---hours   How long to run (default: 1.0)
---temp    Model temperature (default: 0.7)
---model   Ollama model name (default: qwen2.5:7b)
---seed    Starting topic — if omitted, the agent picks its own
-```
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `--seed "topic"` | *(agent picks)* | Starting topic for the agent |
+| `--hours 1.0` | `1.0` | How long to run |
+| `--temp 0.7` | `0.7` | Model temperature — higher = more creative, lower = more focused |
+| `--model qwen2.5:7b` | `qwen2.5:7b` | Any Ollama model name |
+| `--fresh-memory` | off | Wipe all notes from memory before starting this run |
+| `--clear-memory` | off | Wipe all notes from memory and exit immediately |
 
 **Examples:**
 
 ```bash
 # Run for 2 hours on quantum computing
-python -m qwen_autothinker --seed "quantum computing" --hours 2
+python -m src.cli --seed "quantum computing" --hours 2
 
 # Quick 5-minute test
-python -m qwen_autothinker --seed "climate change" --hours 0.083
+python -m src.cli --seed "climate change" --hours 0.083
 
-# Let the agent decide its own topic
-python -m qwen_autothinker --hours 1
+# Lower temperature for more focused reasoning
+python -m src.cli --seed "machine learning" --temp 0.3 --hours 1
+
+# Higher temperature for more creative exploration
+python -m src.cli --seed "philosophy of mind" --temp 1.0 --hours 1
+
+# Use a different model
+python -m src.cli --seed "biology" --model llama3.2:3b --hours 1
+
+# Start fresh on a new topic (clears all previous notes)
+python -m src.cli --seed "renewable energy" --fresh-memory --hours 1
+
+# Just clear memory without running
+python -m src.cli --clear-memory
 ```
 
 Stop at any time with `Ctrl+C` — the agent shuts down cleanly.

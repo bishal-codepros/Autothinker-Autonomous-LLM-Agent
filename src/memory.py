@@ -22,10 +22,22 @@ class Memory:
             self.embedding_model = SentenceTransformer(EMBEDDING_MODEL)
         embedding_dim = self.embedding_model.get_sentence_embedding_dimension()
 
-        if os.path.exists(FAISS_INDEX_PATH):
-            self.index = faiss.read_index(FAISS_INDEX_PATH)
-        else:
-            self.index = faiss.IndexIDMap(faiss.IndexFlatL2(embedding_dim))
+        self._embedding_dim = embedding_dim
+        self.index = faiss.IndexIDMap(faiss.IndexFlatL2(embedding_dim))
+        self._rebuild_index()  # always rebuild from SQLite to fix any duplicates/drift
+
+    def _rebuild_index(self) -> None:
+        """Reconstruct the FAISS index from embeddings stored in SQLite.
+        Uses the saved BLOB — no re-encoding needed. Eliminates duplicates."""
+        self.index = faiss.IndexIDMap(faiss.IndexFlatL2(self._embedding_dim))
+        rows = self.cursor.execute(
+            "SELECT id, embed FROM notes WHERE embed IS NOT NULL ORDER BY id"
+        ).fetchall()
+        if rows:
+            ids = np.array([r[0] for r in rows], dtype=np.int64)
+            vecs = np.stack([np.frombuffer(r[1], dtype=np.float32) for r in rows])
+            self.index.add_with_ids(vecs, ids)
+        faiss.write_index(self.index, FAISS_INDEX_PATH)
 
     def _create_table(self):
         self.cursor.execute("""
@@ -70,6 +82,13 @@ class Memory:
         """Fetches recent notes, could be used as input for context summarization."""
         self.cursor.execute("SELECT text FROM notes ORDER BY ts DESC LIMIT ?", (limit,))
         return [row[0] for row in self.cursor.fetchall()]
+
+    def clear(self) -> None:
+        """Delete all notes from SQLite and reset the FAISS index."""
+        self.cursor.execute("DELETE FROM notes")
+        self.conn.commit()
+        self.index = faiss.IndexIDMap(faiss.IndexFlatL2(self._embedding_dim))
+        faiss.write_index(self.index, FAISS_INDEX_PATH)
 
     def close(self):
         self.conn.close()

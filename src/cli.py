@@ -6,6 +6,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from .config import DEFAULT_TEMPERATURE, MODEL_NAME
 from .controller import Controller
+from .memory import Memory
 
 
 def main() -> None:
@@ -20,11 +21,26 @@ def main() -> None:
                         help=f"Ollama model name (default: {MODEL_NAME})")
     parser.add_argument("--seed", type=str, default="",
                         help="Starting topic/seed for the agent (default: agent picks its own)")
+    parser.add_argument("--fresh-memory", action="store_true",
+                        help="Wipe all notes from memory before starting")
+    parser.add_argument("--clear-memory", action="store_true",
+                        help="Wipe all notes from memory and exit")
     args = parser.parse_args()
 
-    ctrl = Controller(temperature=args.temp, model=args.model, seed=args.seed)
-    duration = args.hours * 3600
+    if args.clear_memory:
+        m = Memory()
+        m.clear()
+        m.close()
+        print("Memory cleared.")
+        return
 
+    ctrl = Controller(temperature=args.temp, model=args.model, seed=args.seed)
+
+    if args.fresh_memory:
+        ctrl.memory.clear()
+        print("Memory cleared.")
+
+    duration = args.hours * 3600
     print(f"Starting — model={args.model} hours={args.hours} temp={args.temp} seed='{args.seed}'")
     try:
         ctrl.run_loop(duration)

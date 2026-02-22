@@ -16,6 +16,7 @@ from rich.table import Table
 from . import memory, tools
 from .config import (
     LOOP_HASH_PATIENCE,
+    MAX_CONSECUTIVE_THINKS,
     MAX_CONTEXT_CHARS,
     MODEL_NAME,
     OLLAMA_API_URL,
@@ -47,6 +48,7 @@ class Controller:
 
         self._last_hash = ""
         self._hash_count = 0
+        self._consecutive_thinks = 0
         self.iteration = 0
         self.notes_saved = 0
         self.total_tokens = 0
@@ -80,9 +82,19 @@ class Controller:
     def _assemble_prompt(self) -> str:
         self._trim_context()
 
-        # Append current seed/observation as user turn
-        trigger = self.seed if self.iteration == 1 else "Continue."
-        self.dialogue.append({"role": "user", "content": trigger})
+        # On first iteration inject seed as a system directive, not a user message
+        if self.iteration == 1 and self.seed:
+            self.dialogue.append({
+                "role": "system",
+                "content": (
+                    f"Your research topic for this session is: {self.seed!r}. "
+                    "Begin by searching for information about this topic. "
+                    "There is no user — pursue this topic autonomously."
+                ),
+            })
+        else:
+            self.dialogue.append({"role": "user", "content": "Continue."})
+
 
         parts = []
         for msg in self.dialogue:
@@ -160,18 +172,20 @@ class Controller:
             )
             resp.raise_for_status()
 
-            console.print(f"\n[dim]── Iteration {self.iteration} ──[/]")
             for line in resp.iter_lines():
                 if not line:
                     continue
                 chunk = json.loads(line.decode())
                 piece = chunk.get("response", "")
                 parts.append(piece)
-                print(piece, end="", flush=True)
                 if chunk.get("done"):
                     token_count = chunk.get("eval_count", 0)
                     break
-            print()
+
+            raw = "".join(parts)
+            if raw.strip():
+                console.print(f"\n[dim]── Iteration {self.iteration} ──[/]")
+                console.print(raw)
 
         except Exception as e:
             self.logger.error(f"Ollama error: {e}")
@@ -181,20 +195,20 @@ class Controller:
         if time.time() - t0 < 1:
             time.sleep(0.3)
 
-        raw = "".join(parts)
         parsed = self._parse_response(raw)
 
         # Persist raw LLM output
         if raw.strip():
-            try:
-                with open(self._resp_file, "a", encoding="utf-8") as f:
-                    f.write(f"## Iteration {self.iteration} — {time.strftime('%H:%M:%S')}\n\n")
-                    f.write(raw)
-                    f.write("\n\n---\n\n")
-            except Exception as e:
-                self.logger.error(f"Failed to write response log: {e}")
+            self._append_resp_log(f"## Iteration {self.iteration} — {time.strftime('%H:%M:%S')}\n\n{raw}\n\n---\n\n")
 
         return parsed, token_count
+
+    def _append_resp_log(self, text: str) -> None:
+        try:
+            with open(self._resp_file, "a", encoding="utf-8") as f:
+                f.write(text)
+        except Exception as e:
+            self.logger.error(f"Failed to write response log: {e}")
 
     # ── tool dispatch ─────────────────────────────────────────────────────────
 
@@ -206,6 +220,8 @@ class Controller:
             self.notes_saved += 1
             return f"Note saved ({len(argument)} chars)."
         if action == "RECALL":
+            if not argument.strip():
+                return "RECALL requires a non-empty query. Retry with a specific topic."
             recalled = tools.recall(self.memory, argument)
             return "\n".join(recalled) if recalled else "(no match)"
         return ""  # THINK — no observation
@@ -253,11 +269,31 @@ class Controller:
                     })
                     continue
 
+                # Track consecutive THINKs and force action if stuck
+                if action == "THINK":
+                    self._consecutive_thinks += 1
+                    if self._consecutive_thinks >= MAX_CONSECUTIVE_THINKS:
+                        self.logger.warning(
+                            f"THINK loop ({self._consecutive_thinks}x) — forcing action."
+                        )
+                        self.dialogue.append({
+                            "role": "system",
+                            "content": (
+                                "You have been THINKING too long without acting. "
+                                "You MUST immediately use SEARCH, NOTE, or RECALL."
+                            ),
+                        })
+                        self._consecutive_thinks = 0
+                else:
+                    self._consecutive_thinks = 0
+
                 # Execute tool and feed observation back
                 if action != "THINK":
                     obs = self._execute(action, argument)
                     self.dialogue.append({"role": "user", "content": f"{action} → {obs}"})
                     self.logger.info(f"Observation: {obs[:120]}")
+                    console.print(f"[bold green]{action}[/] → {obs}")
+                    self._append_resp_log(f"**{action}** → `{argument}`\n\n{obs}\n\n")
 
                 self.file_handler.flush()
 
