@@ -22,6 +22,7 @@ def setup_logger() -> tuple[logging.Logger, logging.FileHandler]:
     info_path = os.path.join(LOG_DIR, datetime.now().strftime(LOG_FILE_FORMAT))
     info_fh = logging.FileHandler(info_path, encoding="utf-8")
     info_fh.setLevel(logging.INFO)
+    info_fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s: %(message)s"))
     logger.addHandler(info_fh)
 
     # Error file — errors only, with timestamps
