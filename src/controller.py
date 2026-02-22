@@ -15,6 +15,7 @@ from rich.table import Table
 
 from . import memory, tools
 from .config import (
+    AGENT_MAX_TOKENS,
     DEEP_RESEARCH_DIR,
     LOOP_HASH_PATIENCE,
     MAX_CONSECUTIVE_NOTES,
@@ -25,6 +26,7 @@ from .config import (
     MODEL_NAME,
     OLLAMA_API_URL,
     REFLECTION_PERIOD,
+    REPORT_MAX_TOKENS,
     REQUEST_TIMEOUT,
     RESPONSE_LOG_DIR,
     RESPONSE_SCHEMA,
@@ -171,7 +173,10 @@ class Controller:
                     "prompt": prompt,
                     "stream": True,
                     "format": RESPONSE_SCHEMA,
-                    "options": {"temperature": self.temperature},
+                    "options": {
+                        "temperature": self.temperature,
+                        "num_predict": AGENT_MAX_TOKENS,
+                    },
                 },
                 stream=True,
                 timeout=REQUEST_TIMEOUT,
@@ -399,7 +404,10 @@ class Controller:
                     "model": self.model,
                     "prompt": synthesis_prompt,
                     "stream": True,
-                    "options": {"temperature": 0.5},
+                    "options": {
+                        "temperature": 0.5,
+                        "num_predict": REPORT_MAX_TOKENS,
+                    },
                 },
                 stream=True,
                 timeout=REQUEST_TIMEOUT,

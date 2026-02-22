@@ -5,6 +5,8 @@ OLLAMA_API_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "qwen2.5:7b"
 DEFAULT_TEMPERATURE = 0.7
 REQUEST_TIMEOUT = 3600
+AGENT_MAX_TOKENS  = 1024   # max output tokens per agent iteration (NOTE/THINK/etc.)
+REPORT_MAX_TOKENS = 8192   # max output tokens for final report generation
 
 # --- Agent ---
 REFLECTION_PERIOD = 5       # inject reflection every N iterations
