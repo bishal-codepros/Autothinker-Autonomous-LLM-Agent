@@ -1,5 +1,6 @@
 # Python-generated files
 __pycache__/
+.pytest_cache/
 *.py[oc]
 build/
 dist/
@@ -15,3 +16,8 @@ output/
 # Memory — keep directory tracked, ignore generated files
 memory/faiss.index
 memory/notes.sqlite
+
+.vscode/
+.claude/
+logs/
+
