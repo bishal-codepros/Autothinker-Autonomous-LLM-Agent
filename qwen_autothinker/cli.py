@@ -1,27 +1,35 @@
 import argparse
-import time
-from .controller import Controller
-from .config import DEFAULT_TEMPERATURE
 
-def main():
-    parser = argparse.ArgumentParser(description="Qwen Autothinker Agent")
-    parser.add_argument("--hours", type=float, default=1, help="Number of hours to run the agent.")
-    parser.add_argument("--temp", type=float, default=DEFAULT_TEMPERATURE, help="Temperature for the Ollama model.")
+from .config import DEFAULT_TEMPERATURE, MODEL_NAME
+from .controller import Controller
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Qwen Autothinker — autonomous local LLM agent"
+    )
+    parser.add_argument("--hours", type=float, default=1.0,
+                        help="How long to run (default: 1 hour)")
+    parser.add_argument("--temp", type=float, default=DEFAULT_TEMPERATURE,
+                        help="Model temperature (default: 0.7)")
+    parser.add_argument("--model", type=str, default=MODEL_NAME,
+                        help=f"Ollama model name (default: {MODEL_NAME})")
+    parser.add_argument("--seed", type=str, default="",
+                        help="Starting topic/seed for the agent (default: agent picks its own)")
     args = parser.parse_args()
 
-    controller = Controller(temperature=args.temp)
+    ctrl = Controller(temperature=args.temp, model=args.model, seed=args.seed)
+    duration = args.hours * 3600
 
-    run_duration_seconds = args.hours * 3600
-    start_time = time.time()
-
-    print(f"Starting Qwen Autothinker for {args.hours} hours with temperature {args.temp}.")
+    print(f"Starting — model={args.model} hours={args.hours} temp={args.temp} seed='{args.seed}'")
     try:
-        controller.run_loop(run_duration_seconds)
+        ctrl.run_loop(duration)
     except KeyboardInterrupt:
-        print("\nUser interrupted. Shutting down...")
+        print("\nInterrupted by user.")
     finally:
-        end_time = time.time()
-        print(f"Agent finished. Total runtime: {end_time - start_time:.2f} seconds.")
+        ctrl.close()
+        print(f"Shut down cleanly.")
+
 
 if __name__ == "__main__":
     main()
