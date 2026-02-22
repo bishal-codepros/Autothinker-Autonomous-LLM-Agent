@@ -1,45 +1,61 @@
-# config.py
+import os
 
-# Ollama API settings
-OLLAMA_API_URL = "http://localhost:11434/api/generate" # Reverted to original URL
-MODEL_NAME = "qwen2.5:3b" # Or your specific qwen model, e.g., qwen2:7b-chat
+# --- Ollama ---
+OLLAMA_API_URL = "http://localhost:11434/api/generate"
+MODEL_NAME = "qwen2.5:7b"
 DEFAULT_TEMPERATURE = 0.7
-REQUEST_TIMEOUT = 3600  # 1 hour
+REQUEST_TIMEOUT = 3600
 
-# Agent settings
-REFLECTION_PERIOD = 50  # cycles
-LOOP_HASH_PATIENCE = 8 # How many times the same response can be generated before forcing reflection
-MAX_DIALOGUE_TOKENS = 2000 # Max tokens to keep in active dialogue
+# --- Agent ---
+REFLECTION_PERIOD = 5       # inject reflection every N iterations
+LOOP_HASH_PATIENCE = 6      # identical responses before forcing reflection
+MAX_CONTEXT_CHARS = 800_000 # ~200k tokens at 4 chars/token — trim beyond this
 
-# Memory settings
+# --- Memory ---
 MEMORY_DIR = "memory"
-FAISS_INDEX_PATH = f"{MEMORY_DIR}/faiss.index"
-SQLITE_DB_PATH = f"{MEMORY_DIR}/notes.sqlite"
+FAISS_INDEX_PATH = os.path.join(MEMORY_DIR, "faiss.index")
+SQLITE_DB_PATH = os.path.join(MEMORY_DIR, "notes.sqlite")
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 DEFAULT_RECALL_K = 5
 
-# Logging settings
-LOG_DIR = "output"
+# --- Logging ---
+LOG_DIR = "logs"
 LOG_FILE_FORMAT = "run_%Y%m%d.txt"
+ERROR_LOG_FILE_FORMAT = "error_%Y%m%d.txt"
+RESPONSE_LOG_DIR = os.path.join("output", "llm_responses")
 
-# Tool specific settings
-# (None needed for now, but could add DuckDuckGo region, etc.)
+# --- System Prompt ---
+# Keep concise — small models do better with short, unambiguous instructions.
+SYSTEM_PROMPT = """\
+You are an autonomous AI agent. No human will interact with you.
 
-# Prompt - Do not change lightly, this is the core personality and instruction set
-SYSTEM_PROMPT = """
-[System]
-You are Qwen, an autonomous AI. No human will converse with you.
-Available tools (call exactly):
+You MUST respond ONLY with valid JSON matching this schema:
+{
+  "thought": "<your step-by-step reasoning>",
+  "action": "<SEARCH | NOTE | RECALL | THINK>",
+  "argument": "<tool input, or empty string for THINK>"
+}
 
-SEARCH("<query>")
-NOTE("<text to store permanently>")
-RECALL("<search phrase>")
+Tools:
+- SEARCH: search the web for a query
+- NOTE: save important text to permanent memory
+- RECALL: retrieve relevant notes from memory
+- THINK: reason without using a tool
 
 Rules:
-
-* Think step-by-step in plain text.
-* Decide your own goals.
-* Log all thoughts.
-* Every 50 cycles summarise progress (reflection) and adjust plan.
-* Avoid illegal, hateful, or disallowed content.
+- Decide your own goals and pursue them autonomously.
+- Think before acting.
+- Avoid repeating yourself.
+- Log all discoveries via NOTE.
 """
+
+# --- JSON schema sent to Ollama format parameter ---
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "thought":   {"type": "string"},
+        "action":    {"type": "string", "enum": ["SEARCH", "NOTE", "RECALL", "THINK"]},
+        "argument":  {"type": "string"},
+    },
+    "required": ["thought", "action", "argument"],
+}
