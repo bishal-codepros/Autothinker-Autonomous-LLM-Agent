@@ -32,7 +32,10 @@ def main() -> None:
         print("\nInterrupted by user.")
     finally:
         ctrl.close()
-        print(f"Shut down cleanly.")
+        print("\nShut down cleanly.")
+        print("\nOutput files for this run:")
+        print(f"  Log:      {ctrl.file_handler.baseFilename}")
+        print(f"  Response: {ctrl._resp_file}")
 
 
 if __name__ == "__main__":
