@@ -15,9 +15,13 @@ from rich.table import Table
 
 from . import memory, tools
 from .config import (
+    DEEP_RESEARCH_DIR,
     LOOP_HASH_PATIENCE,
+    MAX_CONSECUTIVE_NOTES,
+    MAX_CONSECUTIVE_SEARCHES,
     MAX_CONSECUTIVE_THINKS,
     MAX_CONTEXT_CHARS,
+    MAX_SEARCH_QUERY_CHARS,
     MODEL_NAME,
     OLLAMA_API_URL,
     REFLECTION_PERIOD,
@@ -49,6 +53,8 @@ class Controller:
         self._last_hash = ""
         self._hash_count = 0
         self._consecutive_thinks = 0
+        self._consecutive_notes = 0
+        self._consecutive_searches = 0
         self.iteration = 0
         self.notes_saved = 0
         self.total_tokens = 0
@@ -214,7 +220,18 @@ class Controller:
 
     def _execute(self, action: str, argument: str) -> str:
         if action == "SEARCH":
-            return tools.web_search(argument)
+            arg = argument.strip()
+            # Reject snippet/URL pasted as query
+            if len(arg) > MAX_SEARCH_QUERY_CHARS or any(
+                marker in arg for marker in ("URL:", "Snippet:", "Source 1:", "Source 2:", "http")
+            ):
+                self.logger.warning(f"SEARCH argument rejected (looks like a snippet): {arg[:80]}")
+                return (
+                    "ERROR: Your SEARCH argument looks like a copied snippet or URL, not a query. "
+                    "SEARCH argument must be a SHORT query (5-10 words). "
+                    "Example: 'solar panel efficiency trends 2024'. Try again with a proper query."
+                )
+            return tools.web_search(arg)
         if action == "NOTE":
             tools.save_note(self.memory, argument)
             self.notes_saved += 1
@@ -235,11 +252,17 @@ class Controller:
             while time.time() - start < duration_seconds:
                 self.iteration += 1
 
-                # Periodic reflection
+                # Periodic knowledge extraction probe
                 if self.iteration > 1 and self.iteration % REFLECTION_PERIOD == 0:
                     self.dialogue.append({
                         "role": "system",
-                        "content": "REFLECT: Summarise your progress. NOTE the summary. Adjust your plan.",
+                        "content": (
+                            "KNOWLEDGE PROBE: "
+                            "1. What do you know from your training about this topic that you have NOT yet explored? "
+                            "2. What surprising connections exist between this topic and other fields? "
+                            "3. What is the most non-obvious or counterintuitive thing you know about this? "
+                            "SEARCH the most promising of these to go deeper."
+                        ),
                     })
 
                 prompt = self._assemble_prompt()
@@ -272,6 +295,8 @@ class Controller:
                 # Track consecutive THINKs and force action if stuck
                 if action == "THINK":
                     self._consecutive_thinks += 1
+                    self._consecutive_notes = 0
+                    self._consecutive_searches = 0
                     if self._consecutive_thinks >= MAX_CONSECUTIVE_THINKS:
                         self.logger.warning(
                             f"THINK loop ({self._consecutive_thinks}x) — forcing action."
@@ -284,8 +309,45 @@ class Controller:
                             ),
                         })
                         self._consecutive_thinks = 0
+                elif action == "NOTE":
+                    self._consecutive_thinks = 0
+                    self._consecutive_searches = 0
+                    self._consecutive_notes += 1
+                    if self._consecutive_notes >= MAX_CONSECUTIVE_NOTES:
+                        self.logger.warning(
+                            f"NOTE loop ({self._consecutive_notes}x) — forcing SEARCH."
+                        )
+                        self.dialogue.append({
+                            "role": "system",
+                            "content": (
+                                "You have been saving the same information repeatedly. "
+                                "You MUST now SEARCH for new information on a different "
+                                "aspect or sub-topic."
+                            ),
+                        })
+                        self._consecutive_notes = 0
+                elif action == "SEARCH":
+                    self._consecutive_thinks = 0
+                    self._consecutive_notes = 0
+                    self._consecutive_searches += 1
+                    if self._consecutive_searches >= MAX_CONSECUTIVE_SEARCHES:
+                        self.logger.warning(
+                            f"SEARCH loop ({self._consecutive_searches}x) — forcing NOTE."
+                        )
+                        self.dialogue.append({
+                            "role": "system",
+                            "content": (
+                                "You have searched multiple times without synthesising. "
+                                "You MUST now NOTE your synthesis — combine what you knew "
+                                "from training with what the searches revealed. "
+                                "What does it all mean? What is the key insight?"
+                            ),
+                        })
+                        self._consecutive_searches = 0
                 else:
                     self._consecutive_thinks = 0
+                    self._consecutive_notes = 0
+                    self._consecutive_searches = 0
 
                 # Execute tool and feed observation back
                 if action != "THINK":
@@ -301,6 +363,79 @@ class Controller:
             f"Run complete — {self.iteration} iterations, "
             f"{self.notes_saved} notes, {self.total_tokens} tokens."
         )
+
+    def generate_final_report(self) -> str:
+        """Synthesise all notes into a deep research document via a freeform LLM call."""
+        all_notes = self.memory.get_all_notes_for_summary()
+        if not all_notes:
+            self.logger.warning("No notes in memory — skipping final report.")
+            return ""
+
+        notes_block = "\n\n".join(
+            f"[Note {i + 1}]\n{note}" for i, note in enumerate(all_notes)
+        )
+        topic_label = self.seed if self.seed else "autonomous research"
+
+        synthesis_prompt = (
+            f"You are a research synthesizer.\n\n"
+            f"The following notes were collected during an autonomous research session "
+            f"on the topic: \"{topic_label}\".\n\n"
+            f"{notes_block}\n\n"
+            f"Write a comprehensive deep research report in Markdown. The report must:\n"
+            f"- Have a title, abstract, and clearly organised sections\n"
+            f"- Synthesise connections across sub-topics — not just list findings\n"
+            f"- Include the most important insights and non-obvious conclusions\n"
+            f"- End with open questions and directions for further research\n"
+            f"- Be written as a coherent document, not bullet points\n\n"
+            f"Write the full report now:"
+        )
+
+        console.print("\n[bold cyan]Generating final research report…[/]")
+        parts: list[str] = []
+        try:
+            resp = requests.post(
+                OLLAMA_API_URL,
+                json={
+                    "model": self.model,
+                    "prompt": synthesis_prompt,
+                    "stream": True,
+                    "options": {"temperature": 0.5},
+                },
+                stream=True,
+                timeout=REQUEST_TIMEOUT,
+            )
+            resp.raise_for_status()
+            for line in resp.iter_lines():
+                if not line:
+                    continue
+                chunk = json.loads(line.decode())
+                parts.append(chunk.get("response", ""))
+                if chunk.get("done"):
+                    break
+        except Exception as e:
+            self.logger.error(f"Final report generation failed: {e}")
+            return ""
+
+        report = "".join(parts).strip()
+        if not report:
+            return ""
+
+        # Save to output/deep_research/{topic}_{timestamp}.md
+        os.makedirs(DEEP_RESEARCH_DIR, exist_ok=True)
+        safe_topic = "".join(
+            c if c.isalnum() or c in "-_ " else "_" for c in topic_label
+        ).strip().replace(" ", "_")[:40]
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        report_path = os.path.join(DEEP_RESEARCH_DIR, f"{safe_topic}_{ts}.md")
+
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(f"# Deep Research: {topic_label}\n")
+            f.write(f"*Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} — "
+                    f"{self.iteration} iterations, {self.notes_saved} notes*\n\n---\n\n")
+            f.write(report)
+
+        self.logger.info(f"Final report saved: {report_path}")
+        return report_path
 
     def close(self) -> None:
         self.memory.close()
