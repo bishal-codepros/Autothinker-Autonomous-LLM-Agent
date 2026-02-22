@@ -1,9 +1,11 @@
+import contextlib
+import io
+import os
 import sqlite3
+from datetime import datetime
+
 import faiss
 import numpy as np
-from sentence_transformers import SentenceTransformer
-import os
-from datetime import datetime
 from .config import MEMORY_DIR, FAISS_INDEX_PATH, SQLITE_DB_PATH, EMBEDDING_MODEL, DEFAULT_RECALL_K
 
 class Memory:
@@ -15,7 +17,9 @@ class Memory:
         self.cursor = self.conn.cursor()
         self._create_table()
 
-        self.embedding_model = SentenceTransformer(EMBEDDING_MODEL)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            from sentence_transformers import SentenceTransformer
+            self.embedding_model = SentenceTransformer(EMBEDDING_MODEL)
         embedding_dim = self.embedding_model.get_sentence_embedding_dimension()
 
         if os.path.exists(FAISS_INDEX_PATH):
