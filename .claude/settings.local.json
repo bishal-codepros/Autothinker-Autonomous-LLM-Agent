@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd:*)",
+      "Bash(tail:*)",
+      "Bash(cd \"C:/Users/User/Desktop/Ideas App/qwen_autothinker\" && pytest tests/test_controller.py -v 2>&1)",
+      "Bash(cd \"C:/Users/User/Desktop/Ideas App/qwen_autothinker\" && pytest tests/test_controller.py tests/test_tools.py -v 2>&1)",
+      "Bash(cd \"C:/Users/User/Desktop/Ideas App/qwen_autothinker\" && pytest -v 2>&1)",
+      "Bash(ollama list:*)"
+    ]
+  }
+}

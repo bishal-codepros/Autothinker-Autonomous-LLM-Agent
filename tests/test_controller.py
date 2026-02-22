@@ -6,14 +6,14 @@ import os
 # Ensure TAVILY_API_KEY is set before tools.py is imported by controller
 os.environ.setdefault("TAVILY_API_KEY", "test_key")
 
-from qwen_autothinker.controller import Controller
+from src.controller import Controller
 
 
 @pytest.fixture
 def ctrl():
     """Controller with mocked memory and logger to avoid side effects."""
-    with mock.patch("qwen_autothinker.controller.memory.Memory"), \
-         mock.patch("qwen_autothinker.controller.setup_logger") as mock_log:
+    with mock.patch("src.controller.memory.Memory"), \
+         mock.patch("src.controller.setup_logger") as mock_log:
         mock_log.return_value = (mock.MagicMock(), mock.MagicMock())
         c = Controller(temperature=0.7, model="qwen2.5:7b", seed="test")
     return c

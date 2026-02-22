@@ -4,7 +4,7 @@ import os
 
 # Adjust the import path based on your project structure.
 # If qwen_autothinker is directly in thePYTHONPATH or you run pytest from the project root:
-from qwen_autothinker import tools
+from src import tools
 
 # If you need to add the project root to sys.path for imports to work during tests:
 # import sys
@@ -29,7 +29,7 @@ def set_tavily_api_key_for_tests():
 
 class TestWebSearch:
 
-    @mock.patch('qwen_autothinker.tools.tavily_client') # Patch where it's used
+    @mock.patch('src.tools.tavily_client') # Patch where it's used
     def test_web_search_success(self, mock_tavily_client):
         """Test web_search with a successful API call and valid results."""
         mock_response = {
@@ -51,7 +51,7 @@ class TestWebSearch:
         assert actual_output == expected_output
         mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
 
-    @mock.patch('qwen_autothinker.tools.tavily_client')
+    @mock.patch('src.tools.tavily_client')
     def test_web_search_no_results(self, mock_tavily_client):
         """Test web_search when the API returns no results."""
         mock_response = {
@@ -67,7 +67,7 @@ class TestWebSearch:
         assert actual_output == expected_output
         mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
 
-    @mock.patch('qwen_autothinker.tools.tavily_client')
+    @mock.patch('src.tools.tavily_client')
     def test_web_search_api_error_in_response(self, mock_tavily_client):
         """Test web_search when the API returns an error message in the response."""
         mock_response = {
@@ -85,7 +85,7 @@ class TestWebSearch:
         assert actual_output == expected_output
         mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
 
-    @mock.patch('qwen_autothinker.tools.tavily_client')
+    @mock.patch('src.tools.tavily_client')
     def test_web_search_exception_during_call(self, mock_tavily_client):
         """Test web_search when the Tavily client's search method raises an exception."""
         mock_tavily_client.search.side_effect = Exception("Network Error")

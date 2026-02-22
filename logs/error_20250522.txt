@@ -1,0 +1,16 @@
+2025-05-22 15:14:01,838 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:14:13,785 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:14:28,042 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:14:51,684 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:14:58,779 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:15:06,304 - ERROR - controller - Ollama error: name 'datetime' is not defined
+2025-05-22 15:15:39,769 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter1_20250522_151539.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter1_20250522_151539.md'
+2025-05-22 15:15:46,513 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter2_20250522_151546.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter2_20250522_151546.md'
+2025-05-22 15:15:59,580 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter3_20250522_151559.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter3_20250522_151559.md'
+2025-05-22 15:16:12,563 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter4_20250522_151612.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter4_20250522_151612.md'
+2025-05-22 15:16:27,822 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter5_20250522_151627.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter5_20250522_151627.md'
+2025-05-22 15:16:42,564 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter6_20250522_151642.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter6_20250522_151642.md'
+2025-05-22 15:16:57,050 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter7_20250522_151657.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter7_20250522_151657.md'
+2025-05-22 15:17:11,396 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter8_20250522_151711.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter8_20250522_151711.md'
+2025-05-22 15:17:24,914 - ERROR - controller - Failed to save LLM response to output/llm_responses_20250522\response_iter9_20250522_151724.md: [Errno 2] No such file or directory: 'output/llm_responses_20250522\\response_iter9_20250522_151724.md'
+2025-05-22 15:21:02,925 - ERROR - controller - Failed to append LLM response to output\llm_responses\20250522\llm_run_151912.md: [Errno 2] No such file or directory: 'output\\llm_responses\\20250522\\llm_run_151912.md'
