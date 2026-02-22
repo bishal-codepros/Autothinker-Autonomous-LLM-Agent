@@ -20,8 +20,8 @@ DEFAULT_RECALL_K = 5
 
 # --- Logging ---
 LOG_DIR = "logs"
-LOG_FILE_FORMAT = "run_%Y%m%d.txt"
-ERROR_LOG_FILE_FORMAT = "error_%Y%m%d.txt"
+LOG_FILE_FORMAT = "run_%Y%m%d_%H%M%S.txt"
+ERROR_LOG_FILE_FORMAT = "error_%Y%m%d_%H%M%S.txt"
 RESPONSE_LOG_DIR = os.path.join("output", "llm_responses")
 
 # --- System Prompt ---
