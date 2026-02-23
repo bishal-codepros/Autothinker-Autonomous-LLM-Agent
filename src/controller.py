@@ -26,6 +26,7 @@ from .config import (
     MIN_NOTE_CHARS,
     MODEL_NAME,
     OLLAMA_API_URL,
+    RECALL_AFTER_NOTES,
     REFLECTION_PERIOD,
     REPORT_MAX_TOKENS,
     REQUEST_TIMEOUT,
@@ -59,6 +60,7 @@ class Controller:
         self._consecutive_notes = 0
         self._consecutive_searches = 0
         self._must_note = False   # hard block on SEARCH until a valid NOTE is saved
+        self._notes_since_recall = 0  # trigger RECALL every RECALL_AFTER_NOTES saves
         self.iteration = 0
         self.notes_saved = 0
         self.total_tokens = 0
@@ -261,6 +263,13 @@ class Controller:
             return tools.web_search(arg)
         if action == "NOTE":
             arg = argument.strip()
+            # Reject if model copied an observation string instead of writing content
+            if any(arg.startswith(prefix) for prefix in ("Note saved", "ERROR:", "No search results")):
+                return (
+                    "ERROR: Your NOTE argument contains a system response, not your synthesis. "
+                    "Write your actual research synthesis as the argument — "
+                    "what you learned, what it means, what the key insight is."
+                )
             if len(arg) < MIN_NOTE_CHARS:
                 return (
                     f"ERROR: NOTE too short ({len(arg)} chars, minimum {MIN_NOTE_CHARS}). "
@@ -299,7 +308,11 @@ class Controller:
                             "1. What do you know from your training about this topic that you have NOT yet explored? "
                             "2. What surprising connections exist between this topic and other fields? "
                             "3. What is the most non-obvious or counterintuitive thing you know about this? "
-                            "NOTE any pending synthesis first, then SEARCH the most promising angle."
+                            "NOTE any pending synthesis first, then SEARCH the most promising angle. "
+                            "Structure your next thought as: "
+                            "KNOW: what I already know from training | "
+                            "GAP: what I am uncertain about or want to verify | "
+                            "NEXT: why my chosen action addresses that gap."
                         ),
                     })
 
@@ -384,21 +397,49 @@ class Controller:
                     console.print(f"[bold green]{action}[/] → {obs}")
                     self._append_resp_log(f"**{action}** → `{argument}`\n\n{obs}\n\n")
 
+                    # Fix 2: empty search result — undo counter increment, suggest alternative
+                    if action == "SEARCH" and "No search results found" in obs:
+                        self._consecutive_searches = max(0, self._consecutive_searches - 1)
+                        if self._must_note and self._consecutive_searches < MAX_CONSECUTIVE_SEARCHES:
+                            self._must_note = False
+                        self.dialogue.append({
+                            "role": "system",
+                            "content": (
+                                "That search returned no results. Try a different query "
+                                "or NOTE what you already know from training about this sub-topic."
+                            ),
+                        })
+
                     # Release the search block only when a real NOTE was actually saved
                     if action == "NOTE" and obs.startswith("Note saved"):
                         self._must_note = False
                         self._consecutive_searches = 0
-                        # Force a topic shift — prevent re-searching the same sub-topic
+                        self._notes_since_recall += 1
                         topic_hint = f" of '{self.seed}'" if self.seed else ""
-                        self.dialogue.append({
-                            "role": "system",
-                            "content": (
-                                f"Good. Note saved. Now move on — SEARCH a completely "
-                                f"DIFFERENT aspect{topic_hint} that you have NOT explored yet. "
-                                "Do NOT search the same sub-topic again. "
-                                "Think: what other dimension of this topic is still unexplored?"
-                            ),
-                        })
+
+                        # Fix 3: every RECALL_AFTER_NOTES saves, force a RECALL to build connections
+                        if self._notes_since_recall >= RECALL_AFTER_NOTES:
+                            self._notes_since_recall = 0
+                            self.dialogue.append({
+                                "role": "system",
+                                "content": (
+                                    f"You have saved {self.notes_saved} notes. "
+                                    "Before searching further, use RECALL to retrieve a previous note "
+                                    "and identify a connection, contradiction, or pattern across your notes. "
+                                    "What emerges when you put them together?"
+                                ),
+                            })
+                        else:
+                            # Normal post-NOTE redirection: search a different aspect
+                            self.dialogue.append({
+                                "role": "system",
+                                "content": (
+                                    f"Good. Note saved. Now move on — SEARCH a completely "
+                                    f"DIFFERENT aspect{topic_hint} that you have NOT explored yet. "
+                                    "Do NOT search the same sub-topic again. "
+                                    "Think: what other dimension of this topic is still unexplored?"
+                                ),
+                            })
 
                 self.file_handler.flush()
 

@@ -17,6 +17,7 @@ MAX_CONSECUTIVE_NOTES     = 3    # consecutive NOTE actions before forcing a SEA
 MAX_CONSECUTIVE_SEARCHES  = 2    # consecutive SEARCH actions before hard-blocking until NOTE
 MAX_SEARCH_QUERY_CHARS    = 150  # SEARCH argument longer than this is rejected as a snippet
 MIN_NOTE_CHARS            = 150  # NOTE shorter than this is rejected as a label/title
+RECALL_AFTER_NOTES        = 3    # force a RECALL to build connections after every N saved notes
 
 # --- Memory ---
 MEMORY_DIR = "memory"

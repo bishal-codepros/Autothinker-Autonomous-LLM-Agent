@@ -47,11 +47,14 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nInterrupted by user.")
     finally:
+        report_path = ctrl.generate_final_report()
         ctrl.close()
         print("\nShut down cleanly.")
         print("\nOutput files for this run:")
-        print(f"  Log:      {ctrl.file_handler.baseFilename}")
-        print(f"  Response: {ctrl._resp_file}")
+        print(f"  Log:        {ctrl.file_handler.baseFilename}")
+        print(f"  Response:   {ctrl._resp_file}")
+        if report_path:
+            print(f"  Report:     {report_path}")
 
 
 if __name__ == "__main__":
