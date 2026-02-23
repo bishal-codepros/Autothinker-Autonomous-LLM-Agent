@@ -6,7 +6,7 @@ from datetime import datetime
 
 import faiss
 import numpy as np
-from .config import MEMORY_DIR, FAISS_INDEX_PATH, SQLITE_DB_PATH, EMBEDDING_MODEL, DEFAULT_RECALL_K
+from .config import MEMORY_DIR, FAISS_INDEX_PATH, SQLITE_DB_PATH, EMBEDDING_MODEL, DEFAULT_RECALL_K, SEMANTIC_DEDUP_THRESHOLD
 
 class Memory:
     def __init__(self):
@@ -51,14 +51,30 @@ class Memory:
         self.conn.commit()
 
     def save_note(self, text: str) -> int:
-        embedding = self.embedding_model.encode([text])[0]
-        embed_blob = embedding.astype(np.float32).tobytes()
+        """Save a note. Returns note_id on success, -1 if rejected as duplicate."""
+        text = text.strip()
 
+        # 1. Exact duplicate check
+        self.cursor.execute("SELECT id FROM notes WHERE text = ?", (text,))
+        if self.cursor.fetchone():
+            return -1
+
+        embedding = self.embedding_model.encode([text])[0].astype(np.float32)
+
+        # 2. Semantic duplicate check — reject if too close to an existing note
+        if self.index.ntotal > 0:
+            distances, _ = self.index.search(embedding.reshape(1, -1), k=1)
+            if distances[0][0] < SEMANTIC_DEDUP_THRESHOLD:
+                return -1
+
+        embed_blob = embedding.tobytes()
         self.cursor.execute("INSERT INTO notes (text, embed) VALUES (?, ?)", (text, embed_blob))
         self.conn.commit()
         note_id = self.cursor.lastrowid
+        if note_id is None:
+            return -1
 
-        self.index.add_with_ids(np.array([embedding], dtype=np.float32), np.array([note_id]))
+        self.index.add_with_ids(embedding.reshape(1, -1), np.array([note_id], dtype=np.int64))
         faiss.write_index(self.index, FAISS_INDEX_PATH)
         return note_id
 

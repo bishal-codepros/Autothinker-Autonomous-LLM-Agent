@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime
 from typing import Optional
@@ -61,6 +62,8 @@ class Controller:
         self._consecutive_searches = 0
         self._must_note = False   # hard block on SEARCH until a valid NOTE is saved
         self._notes_since_recall = 0  # trigger RECALL every RECALL_AFTER_NOTES saves
+        self._seen_queries: set[str] = set()   # block duplicate search queries
+        self._seen_urls: set[str] = set()      # block searches that only return known articles
         self.iteration = 0
         self.notes_saved = 0
         self.total_tokens = 0
@@ -91,7 +94,8 @@ class Controller:
             else:
                 break  # Only system messages remain — stop
 
-    def _assemble_prompt(self) -> str:
+    def _prepare_next_message(self) -> None:
+        """Append the next user/system turn to the dialogue before calling the model."""
         self._trim_context()
 
         # On first iteration inject seed as a system directive, not a user message
@@ -111,26 +115,14 @@ class Controller:
                 "role": "user",
                 "content": (
                     "You cannot SEARCH right now. You MUST write a NOTE. "
-                    "Synthesise what you have learned so far in 3+ sentences: "
-                    "what you knew from training, what the searches confirmed or "
-                    "contradicted, and what the key insight is. Action: NOTE."
+                    "Put your full note in the 'argument' field — include specific facts, "
+                    "figures, and names from the search results with source URLs cited inline. "
+                    "Add what your training knowledge contributes, mechanisms, implications, "
+                    "and the key insight. Be precise and factual, not vague. Action: NOTE."
                 ),
             })
         else:
             self.dialogue.append({"role": "user", "content": "Continue."})
-
-
-        parts = []
-        for msg in self.dialogue:
-            role = msg["role"]
-            content = msg["content"]
-            if role == "system":
-                parts.append(f"[System]\n{content}")
-            elif role == "assistant":
-                parts.append(f"[Assistant]\n{content}")
-            else:
-                parts.append(f"[Observation]\n{content}")
-        return "\n\n".join(parts)
 
     def _parse_response(self, raw: str) -> dict:
         """Parse Ollama JSON response; fall back to THINK on any error."""
@@ -175,8 +167,8 @@ class Controller:
 
     # ── Ollama ────────────────────────────────────────────────────────────────
 
-    def _call_ollama(self, prompt: str) -> tuple[Optional[dict], int]:
-        """Stream from Ollama, return (parsed_response, token_count)."""
+    def _call_ollama(self) -> tuple[Optional[dict], int]:
+        """Stream from Ollama chat API, return (parsed_response, token_count)."""
         parts: list[str] = []
         token_count = 0
         t0 = time.time()
@@ -186,7 +178,7 @@ class Controller:
                 OLLAMA_API_URL,
                 json={
                     "model": self.model,
-                    "prompt": prompt,
+                    "messages": self.dialogue,
                     "stream": True,
                     "format": RESPONSE_SCHEMA,
                     "options": {
@@ -203,7 +195,7 @@ class Controller:
                 if not line:
                     continue
                 chunk = json.loads(line.decode())
-                piece = chunk.get("response", "")
+                piece = chunk.get("message", {}).get("content", "")
                 parts.append(piece)
                 if chunk.get("done"):
                     token_count = chunk.get("eval_count", 0)
@@ -260,7 +252,28 @@ class Controller:
                     "SEARCH argument must be a SHORT query (5-10 words). "
                     "Example: 'C memory management heap stack'. Try again with a proper query."
                 )
-            return tools.web_search(arg)
+            # Block duplicate queries
+            normalized = arg.lower().strip()
+            if normalized in self._seen_queries:
+                return (
+                    f"ERROR: You already searched for '{arg}'. "
+                    "You MUST search a completely different sub-topic or angle you have NOT explored yet."
+                )
+            self._seen_queries.add(normalized)
+
+            result = tools.web_search(arg)
+
+            # Track URLs; block if every result is an article already seen
+            found_urls = set(re.findall(r'URL:\s*(https?://\S+)', result))
+            new_urls = found_urls - self._seen_urls
+            self._seen_urls.update(found_urls)
+            if found_urls and not new_urls:
+                return (
+                    "All articles returned by this search were already explored. "
+                    "Try a different angle or sub-topic to find new sources."
+                )
+
+            return result
         if action == "NOTE":
             arg = argument.strip()
             # Reject if model copied an observation string instead of writing content
@@ -272,11 +285,17 @@ class Controller:
                 )
             if len(arg) < MIN_NOTE_CHARS:
                 return (
-                    f"ERROR: NOTE too short ({len(arg)} chars, minimum {MIN_NOTE_CHARS}). "
-                    "Write a real synthesis of at least 2-3 sentences: what you already knew "
-                    "from training, what the searches confirmed or contradicted, and the key insight."
+                    f"ERROR: NOTE argument is empty or too short ({len(arg)} chars, minimum {MIN_NOTE_CHARS}). "
+                    "The 'argument' field must contain specific facts, figures, and source URLs from search results, "
+                    "what your training adds, mechanisms, implications, and the key insight. "
+                    "Be precise and factual — cite sources inline e.g. '(Source: https://...)'."
                 )
-            tools.save_note(self.memory, argument)
+            note_id = tools.save_note(self.memory, argument)
+            if note_id == -1:
+                return (
+                    "NOTE rejected: too similar to an existing note. "
+                    "You must cover a NEW angle or sub-topic you have not noted yet."
+                )
             self.notes_saved += 1
             return f"Note saved ({len(argument)} chars)."
         if action == "RECALL":
@@ -316,8 +335,8 @@ class Controller:
                         ),
                     })
 
-                prompt = self._assemble_prompt()
-                parsed, tokens = self._call_ollama(prompt)
+                self._prepare_next_message()
+                parsed, tokens = self._call_ollama()
                 self.total_tokens += tokens
                 live.update(self._status_panel())
 
@@ -481,7 +500,7 @@ class Controller:
                 OLLAMA_API_URL,
                 json={
                     "model": self.model,
-                    "prompt": synthesis_prompt,
+                    "messages": [{"role": "user", "content": synthesis_prompt}],
                     "stream": True,
                     "options": {
                         "temperature": 0.5,
@@ -496,7 +515,7 @@ class Controller:
                 if not line:
                     continue
                 chunk = json.loads(line.decode())
-                parts.append(chunk.get("response", ""))
+                parts.append(chunk.get("message", {}).get("content", ""))
                 if chunk.get("done"):
                     break
         except Exception as e:

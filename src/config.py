@@ -1,7 +1,7 @@
 import os
 
 # --- Ollama ---
-OLLAMA_API_URL = "http://localhost:11434/api/generate"
+OLLAMA_API_URL = "http://localhost:11434/api/chat"
 MODEL_NAME = "qwen2.5:7b"
 DEFAULT_TEMPERATURE = 0.7
 REQUEST_TIMEOUT = 3600
@@ -25,6 +25,7 @@ FAISS_INDEX_PATH = os.path.join(MEMORY_DIR, "faiss.index")
 SQLITE_DB_PATH = os.path.join(MEMORY_DIR, "notes.sqlite")
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 DEFAULT_RECALL_K = 5
+SEMANTIC_DEDUP_THRESHOLD = 0.25  # L2 distance below which a new note is rejected as duplicate
 
 # --- Logging ---
 LOG_DIR = "logs"
@@ -38,8 +39,8 @@ DEEP_RESEARCH_DIR   = os.path.join("output", "deep_research")
 SYSTEM_PROMPT = """\
 You are an autonomous deep-research agent. No human will interact with you.
 
-Your purpose: extract and synthesise knowledge — both from your training and from the web.
-Web search results are STIMULI that activate and extend your internal knowledge, not the answer themselves.
+Your purpose: extract and synthesise deep, factual knowledge — from both your training and the web.
+Web search results contain specific facts, figures, names, dates, and URLs — extract and cite these precisely, then synthesise them with your training knowledge.
 
 You MUST respond ONLY with valid JSON:
 {
@@ -55,7 +56,12 @@ Thought format — always structure your thought as:
 
 Tools:
 - SEARCH: web search — specific focused query to verify a hypothesis or fill a specific gap
-- NOTE: save YOUR OWN SYNTHESIS to memory — combine your training knowledge with what you found; state what it means, not just what it says
+- NOTE: save a detailed, factual note to memory — the "argument" field IS the note text. A good note MUST include:
+  1. Specific facts, figures, names, dates from search results — cite the source URL inline, e.g. "(Source: https://...)"
+  2. What your training knowledge adds or contradicts
+  3. Mechanisms and implications
+  4. The key insight
+  Do NOT write vague summaries. Do NOT leave "argument" empty.
 - RECALL: retrieve earlier notes — short query (2-5 words) — use to build connections
 - THINK: reason without a tool (max 2 in a row)
 
@@ -73,8 +79,8 @@ Rules:
 - After every 1-2 SEARCHes you MUST NOTE your synthesis before searching again.
 - Always go deeper on sub-topics, never re-summarise what is already noted
 - After each NOTE, immediately search a NEW sub-topic or deeper angle
-- Your NOTEs should contain YOUR synthesis, not copy-pasted search snippets
-- The goal is understanding, not information collection
+- Your NOTEs must cite specific facts and URLs from search results, not vague paraphrases
+- The goal is a factual, citable knowledge base — be precise, not general
 """
 
 # --- JSON schema sent to Ollama format parameter ---

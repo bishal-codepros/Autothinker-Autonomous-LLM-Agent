@@ -15,7 +15,7 @@ def web_search(query: str) -> str:
         # Use tavily_client.search method. It returns a dictionary.
         # Refer to Tavily documentation for the exact structure and available fields.
         # common usage: response = tavily_client.search(query=query, search_depth="advanced", max_results=5)
-        response = tavily_client.search(query=query, search_depth="basic", max_results=5)
+        response = tavily_client.search(query=query, search_depth="advanced", max_results=3)
 
         # Check if 'results' key exists and has content
         if response and 'results' in response and response['results']:
@@ -24,7 +24,7 @@ def web_search(query: str) -> str:
                 title = result.get('title', '') or ""
                 url = result.get('url', '') or ""
                 content = result.get('content', '') or ""
-                results_text.append(f"Source {i+1}: {title}\nURL: {url}\nSnippet: {content}\n---")
+                results_text.append(f"Source {i+1}: {title}\nURL: {url}\nContent: {content}\n---")
         else:
             results_text.append("No search results found or error in response format.")
             if response and 'error' in response:
@@ -36,17 +36,13 @@ def web_search(query: str) -> str:
         return error_message
     return "\n".join(results_text)
 
-def save_note(memory_module, text: str) -> None:
-    """Saves a note to the memory backend. Returns None as per project_prompt.md spec."""
+def save_note(memory_module, text: str) -> int:
+    """Saves a note to the memory backend. Returns note_id, or -1 if rejected as duplicate."""
     try:
-        memory_module.save_note(text) # Assuming memory_module has a save_note method
-        # No return value (None)
+        return memory_module.save_note(text)
     except Exception as e:
-        # How to signal failure if return is None? Logging is one way.
-        # The controller currently doesn't check for errors from save_note directly.
-        print(f"Error in tools.save_note: {str(e)}") # Or use a proper logger
-        # Optionally, re-raise to make the controller aware, though this changes flow.
-        # raise e
+        print(f"Error in tools.save_note: {str(e)}")
+        return -1
 
 def recall(memory_module, query: str, k: int = 5) -> list[str]:
     """Recalls notes from memory based on a query. Returns list[str] as per project_prompt.md spec."""
