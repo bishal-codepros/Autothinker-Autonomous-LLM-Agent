@@ -102,6 +102,18 @@ class Controller:
                     "There is no user — pursue this topic autonomously."
                 ),
             })
+        elif self._must_note:
+            # Replace "Continue." with an active NOTE directive so the model
+            # cannot default back to SEARCH — it must write a synthesis now.
+            self.dialogue.append({
+                "role": "user",
+                "content": (
+                    "You cannot SEARCH right now. You MUST write a NOTE. "
+                    "Synthesise what you have learned so far in 3+ sentences: "
+                    "what you knew from training, what the searches confirmed or "
+                    "contradicted, and what the key insight is. Action: NOTE."
+                ),
+            })
         else:
             self.dialogue.append({"role": "user", "content": "Continue."})
 
