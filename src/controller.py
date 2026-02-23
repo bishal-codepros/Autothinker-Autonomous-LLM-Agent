@@ -376,6 +376,17 @@ class Controller:
                     if action == "NOTE" and obs.startswith("Note saved"):
                         self._must_note = False
                         self._consecutive_searches = 0
+                        # Force a topic shift — prevent re-searching the same sub-topic
+                        topic_hint = f" of '{self.seed}'" if self.seed else ""
+                        self.dialogue.append({
+                            "role": "system",
+                            "content": (
+                                f"Good. Note saved. Now move on — SEARCH a completely "
+                                f"DIFFERENT aspect{topic_hint} that you have NOT explored yet. "
+                                "Do NOT search the same sub-topic again. "
+                                "Think: what other dimension of this topic is still unexplored?"
+                            ),
+                        })
 
                 self.file_handler.flush()
 
