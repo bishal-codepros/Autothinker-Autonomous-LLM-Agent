@@ -23,6 +23,7 @@ from .config import (
     MAX_CONSECUTIVE_THINKS,
     MAX_CONTEXT_CHARS,
     MAX_SEARCH_QUERY_CHARS,
+    MIN_NOTE_CHARS,
     MODEL_NAME,
     OLLAMA_API_URL,
     REFLECTION_PERIOD,
@@ -57,6 +58,7 @@ class Controller:
         self._consecutive_thinks = 0
         self._consecutive_notes = 0
         self._consecutive_searches = 0
+        self._must_note = False   # hard block on SEARCH until a valid NOTE is saved
         self.iteration = 0
         self.notes_saved = 0
         self.total_tokens = 0
@@ -225,6 +227,14 @@ class Controller:
 
     def _execute(self, action: str, argument: str) -> str:
         if action == "SEARCH":
+            # Hard block: must save a real NOTE before searching again
+            if self._must_note:
+                topic_hint = f" Your research topic is {self.seed!r}." if self.seed else ""
+                return (
+                    "ERROR: You must NOTE your synthesis before searching again."
+                    f"{topic_hint} Write a NOTE that combines what you knew from training "
+                    "with what the searches revealed. Then you may search again."
+                )
             arg = argument.strip()
             # Reject snippet/URL pasted as query
             if len(arg) > MAX_SEARCH_QUERY_CHARS or any(
@@ -234,10 +244,17 @@ class Controller:
                 return (
                     "ERROR: Your SEARCH argument looks like a copied snippet or URL, not a query. "
                     "SEARCH argument must be a SHORT query (5-10 words). "
-                    "Example: 'solar panel efficiency trends 2024'. Try again with a proper query."
+                    "Example: 'C memory management heap stack'. Try again with a proper query."
                 )
             return tools.web_search(arg)
         if action == "NOTE":
+            arg = argument.strip()
+            if len(arg) < MIN_NOTE_CHARS:
+                return (
+                    f"ERROR: NOTE too short ({len(arg)} chars, minimum {MIN_NOTE_CHARS}). "
+                    "Write a real synthesis of at least 2-3 sentences: what you already knew "
+                    "from training, what the searches confirmed or contradicted, and the key insight."
+                )
             tools.save_note(self.memory, argument)
             self.notes_saved += 1
             return f"Note saved ({len(argument)} chars)."
@@ -257,16 +274,20 @@ class Controller:
             while time.time() - start < duration_seconds:
                 self.iteration += 1
 
-                # Periodic knowledge extraction probe
+                # Periodic knowledge extraction probe + topic anchor
                 if self.iteration > 1 and self.iteration % REFLECTION_PERIOD == 0:
+                    topic_anchor = (
+                        f" Your research topic is {self.seed!r} — if you have drifted, "
+                        "return to it now."
+                    ) if self.seed else ""
                     self.dialogue.append({
                         "role": "system",
                         "content": (
-                            "KNOWLEDGE PROBE: "
+                            f"KNOWLEDGE PROBE.{topic_anchor} "
                             "1. What do you know from your training about this topic that you have NOT yet explored? "
                             "2. What surprising connections exist between this topic and other fields? "
                             "3. What is the most non-obvious or counterintuitive thing you know about this? "
-                            "SEARCH the most promising of these to go deeper."
+                            "NOTE any pending synthesis first, then SEARCH the most promising angle."
                         ),
                     })
 
@@ -297,11 +318,10 @@ class Controller:
                     })
                     continue
 
-                # Track consecutive THINKs and force action if stuck
+                # Track consecutive actions and enforce research cycle
                 if action == "THINK":
                     self._consecutive_thinks += 1
                     self._consecutive_notes = 0
-                    self._consecutive_searches = 0
                     if self._consecutive_thinks >= MAX_CONSECUTIVE_THINKS:
                         self.logger.warning(
                             f"THINK loop ({self._consecutive_thinks}x) — forcing action."
@@ -316,7 +336,6 @@ class Controller:
                         self._consecutive_thinks = 0
                 elif action == "NOTE":
                     self._consecutive_thinks = 0
-                    self._consecutive_searches = 0
                     self._consecutive_notes += 1
                     if self._consecutive_notes >= MAX_CONSECUTIVE_NOTES:
                         self.logger.warning(
@@ -335,24 +354,15 @@ class Controller:
                     self._consecutive_thinks = 0
                     self._consecutive_notes = 0
                     self._consecutive_searches += 1
-                    if self._consecutive_searches >= MAX_CONSECUTIVE_SEARCHES:
+                    if self._consecutive_searches >= MAX_CONSECUTIVE_SEARCHES and not self._must_note:
+                        self._must_note = True
                         self.logger.warning(
-                            f"SEARCH loop ({self._consecutive_searches}x) — forcing NOTE."
+                            f"SEARCH limit ({self._consecutive_searches}x) — "
+                            "hard-blocking SEARCH until NOTE is saved."
                         )
-                        self.dialogue.append({
-                            "role": "system",
-                            "content": (
-                                "You have searched multiple times without synthesising. "
-                                "You MUST now NOTE your synthesis — combine what you knew "
-                                "from training with what the searches revealed. "
-                                "What does it all mean? What is the key insight?"
-                            ),
-                        })
-                        self._consecutive_searches = 0
                 else:
                     self._consecutive_thinks = 0
                     self._consecutive_notes = 0
-                    self._consecutive_searches = 0
 
                 # Execute tool and feed observation back
                 if action != "THINK":
@@ -361,6 +371,11 @@ class Controller:
                     self.logger.info(f"Observation: {obs[:120]}")
                     console.print(f"[bold green]{action}[/] → {obs}")
                     self._append_resp_log(f"**{action}** → `{argument}`\n\n{obs}\n\n")
+
+                    # Release the search block only when a real NOTE was actually saved
+                    if action == "NOTE" and obs.startswith("Note saved"):
+                        self._must_note = False
+                        self._consecutive_searches = 0
 
                 self.file_handler.flush()
 

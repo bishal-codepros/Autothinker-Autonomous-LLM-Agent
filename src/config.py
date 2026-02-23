@@ -14,8 +14,9 @@ LOOP_HASH_PATIENCE = 6      # identical responses before forcing reflection
 MAX_CONTEXT_CHARS = 800_000 # ~200k tokens at 4 chars/token — trim beyond this
 MAX_CONSECUTIVE_THINKS    = 3    # consecutive THINK actions before forcing a tool use
 MAX_CONSECUTIVE_NOTES     = 3    # consecutive NOTE actions before forcing a SEARCH
-MAX_CONSECUTIVE_SEARCHES  = 2    # consecutive SEARCH actions before forcing a NOTE
+MAX_CONSECUTIVE_SEARCHES  = 2    # consecutive SEARCH actions before hard-blocking until NOTE
 MAX_SEARCH_QUERY_CHARS    = 150  # SEARCH argument longer than this is rejected as a snippet
+MIN_NOTE_CHARS            = 100  # NOTE shorter than this is rejected as a label/title
 
 # --- Memory ---
 MEMORY_DIR = "memory"
