@@ -292,9 +292,12 @@ class Controller:
                 )
             note_id = tools.save_note(self.memory, argument)
             if note_id == -1:
+                # Release must_note block so the model can search a new angle
+                self._must_note = False
+                self._consecutive_searches = 0
                 return (
                     "NOTE rejected: too similar to an existing note. "
-                    "You must cover a NEW angle or sub-topic you have not noted yet."
+                    "SEARCH a completely new sub-topic you have not explored yet."
                 )
             self.notes_saved += 1
             return f"Note saved ({len(argument)} chars)."
@@ -397,13 +400,7 @@ class Controller:
                 elif action == "SEARCH":
                     self._consecutive_thinks = 0
                     self._consecutive_notes = 0
-                    self._consecutive_searches += 1
-                    if self._consecutive_searches >= MAX_CONSECUTIVE_SEARCHES and not self._must_note:
-                        self._must_note = True
-                        self.logger.warning(
-                            f"SEARCH limit ({self._consecutive_searches}x) — "
-                            "hard-blocking SEARCH until NOTE is saved."
-                        )
+                    # NOTE: counter is incremented after execute(), only on real search success
                 else:
                     self._consecutive_thinks = 0
                     self._consecutive_notes = 0
@@ -416,18 +413,24 @@ class Controller:
                     console.print(f"[bold green]{action}[/] → {obs}")
                     self._append_resp_log(f"**{action}** → `{argument}`\n\n{obs}\n\n")
 
-                    # Fix 2: empty search result — undo counter increment, suggest alternative
-                    if action == "SEARCH" and "No search results found" in obs:
-                        self._consecutive_searches = max(0, self._consecutive_searches - 1)
-                        if self._must_note and self._consecutive_searches < MAX_CONSECUTIVE_SEARCHES:
-                            self._must_note = False
-                        self.dialogue.append({
-                            "role": "system",
-                            "content": (
-                                "That search returned no results. Try a different query "
-                                "or NOTE what you already know from training about this sub-topic."
-                            ),
-                        })
+                    # Only count searches that actually ran (no ERROR prefix, no empty results)
+                    if action == "SEARCH" and not obs.startswith("ERROR:") and not obs.startswith("All articles"):
+                        if "No search results found" not in obs:
+                            self._consecutive_searches += 1
+                            if self._consecutive_searches >= MAX_CONSECUTIVE_SEARCHES and not self._must_note:
+                                self._must_note = True
+                                self.logger.warning(
+                                    f"SEARCH limit ({self._consecutive_searches}x) — "
+                                    "hard-blocking SEARCH until NOTE is saved."
+                                )
+                        else:
+                            self.dialogue.append({
+                                "role": "system",
+                                "content": (
+                                    "That search returned no results. Try a different query "
+                                    "or NOTE what you already know from training about this sub-topic."
+                                ),
+                            })
 
                     # Release the search block only when a real NOTE was actually saved
                     if action == "NOTE" and obs.startswith("Note saved"):

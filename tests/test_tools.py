@@ -42,14 +42,14 @@ class TestWebSearch:
 
         query = "test query"
         expected_output = (
-            "Source 1: Test Title 1\nURL: http://example.com/1\nSnippet: Test content 1\n---"
-            "\nSource 2: Test Title 2\nURL: http://example.com/2\nSnippet: Test content 2\n---"
+            "Source 1: Test Title 1\nURL: http://example.com/1\nContent: Test content 1\n---"
+            "\nSource 2: Test Title 2\nURL: http://example.com/2\nContent: Test content 2\n---"
         )
 
         actual_output = tools.web_search(query)
 
         assert actual_output == expected_output
-        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
+        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="advanced", max_results=3)
 
     @mock.patch('src.tools.tavily_client')
     def test_web_search_no_results(self, mock_tavily_client):
@@ -65,7 +65,7 @@ class TestWebSearch:
         actual_output = tools.web_search(query)
 
         assert actual_output == expected_output
-        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
+        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="advanced", max_results=3)
 
     @mock.patch('src.tools.tavily_client')
     def test_web_search_api_error_in_response(self, mock_tavily_client):
@@ -83,7 +83,7 @@ class TestWebSearch:
         actual_output = tools.web_search(query)
 
         assert actual_output == expected_output
-        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
+        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="advanced", max_results=3)
 
     @mock.patch('src.tools.tavily_client')
     def test_web_search_exception_during_call(self, mock_tavily_client):
@@ -96,7 +96,7 @@ class TestWebSearch:
         actual_output = tools.web_search(query)
 
         assert actual_output == expected_output
-        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="basic", max_results=5)
+        mock_tavily_client.search.assert_called_once_with(query=query, search_depth="advanced", max_results=3)
 
 # To run these tests, navigate to the project root in your terminal and run: pytest
 # Ensure pytest is installed: pip install pytest
